@@ -1,23 +1,32 @@
-name: ci 
+name: Deploy VitePress site to Pages
 on:
   push:
-    branches:
-      - main
+    branches: [main]
 permissions:
   contents: read
   pages: write
   id-token: write
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: 3.x
-      - run: pip install mkdocs mkdocs-material
-      - run: mkdocs build
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm exec vitepress build docs
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: ./site
-      - uses: actions/deploy-pages@v4
+          path: docs/.vitepress/dist
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
