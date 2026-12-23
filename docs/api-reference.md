@@ -1,106 +1,64 @@
 # API Reference
 
-All public types live in package **`to.my.prei.uf.api`** with zero Minecraft or mod-loader dependencies.
+Package: **`to.my.prei.uf.api`** (pure Java, zero MC/loader deps).
 
-## Threading Contract
-
-- **Synchronous cache/state methods:** Return immediately from memory with zero network cost.
-- **Network methods:** Run off the main thread and return `CompletableFuture`.
-- **Listener callbacks:** Lambdas passed to `onMessage` and `addStateListener` execute on the **Minecraft client main thread**.
-
----
+- Network methods run off the main thread and return `CompletableFuture`.
+- Listeners (`onMessage`, `addStateListener`) run on the **MC client main thread**.
 
 ## `UniversalFriends`
 
-Static entry point for authentication, friendships, cryptographic proofs, and mod-scoped messaging.
+| Method | Return | Thread | Notes |
+| --- | --- | --- | --- |
+| `getAuthState()` | `UfAuthState` | Local | `SIGNED_OUT`, `SIGNING_IN`, `SIGNED_IN`, or `ERROR`. |
+| `getSelfUuid()` | `UUID` | Local | Signed-in UUID, or `null`. |
+| `getSelfName()` | `String` | Local | Signed-in username, or `null`. |
+| `getLastError()` | `String` | Local | Last auth error, or `null`. |
+| `signInAsync()` | `CompletableFuture<Void>` | Async | Starts MC-backed `authlib` -> `uf-auth` login. |
+| `getFriends()` | `List<UfFriend>` | Local | Cached accepted friends. |
+| `getPendingRequests()` | `List<UfPendingRequest>` | Local | Cached pending requests (fetched on demand). |
+| `isFriend(UUID uuid)` | `boolean` | Local | Cache lookup; zero network cost. |
+| `sendFriendRequest(String usernameOrUuid)` | `CompletableFuture<Void>` | Async | Auto-accepts mutual pending; surfaces error codes on failure. |
+| `respondToRequest(UUID uuid, boolean accept)` | `CompletableFuture<Void>` | Async | `true`: accept. `false`: decline incoming (`declined`) or cancel outgoing (delete). |
+| `removeFriend(UUID uuid)` | `CompletableFuture<Void>` | Async | Removes accepted friend. |
+| `refreshFriendsAsync()` | `CompletableFuture<Void>` | Async | Manual backend refresh. |
+| `getFriendProof(UUID friendUuid)` | `CompletableFuture<UfProof>` | Async | Cached or fresh Ed25519 JWT (10m TTL). |
+| `sendMessage(UUID to, String modId, String title, String body, Duration ttl)` | `CompletableFuture<Void>` | Async | Friends-only; `modId` 1–64 chars, `title` <= 64, `body` <= 24,576 UTF-8 bytes, `ttl` <= 30m. |
+| `onMessage(String modId, Consumer<UfMessage> handler)` | `AutoCloseable` | Client main | Safe before login; scoped to `modId`; `.close()` unsubscribes. |
+| `addStateListener(Runnable listener)` | `AutoCloseable` | Client main | Fires on auth/friend-list updates; `.close()` unsubscribes. |
 
-| Method | Parameters | Return Type | Thread Behavior | Notes |
-| --- | --- | --- | --- | --- |
-| `getAuthState()` | None | `UfAuthState` | Synchronous (local) | Returns `SIGNED_OUT`, `SIGNING_IN`, `SIGNED_IN`, or `ERROR`. |
-| `getSelfUuid()` | None | `UUID` | Synchronous (local) | Returns the signed-in player's UUID, or `null` if not signed in. |
-| `getSelfName()` | None | `String` | Synchronous (local) | Returns the signed-in player's username, or `null` if not signed in. |
-| `getLastError()` | None | `String` | Synchronous (local) | Returns the last authentication error message, or `null`. |
-| `signInAsync()` | None | `CompletableFuture<Void>` | Async (off main thread) | Starts Minecraft-backed sign-in via `authlib` `joinServer` and Supabase `uf-auth`. |
-| `getFriends()` | None | `List<UfFriend>` | Synchronous (local cache) | Returns cached accepted friends. |
-| `getPendingRequests()` | None | `List<UfPendingRequest>` | Synchronous (local cache) | Returns cached pending requests (fetched on demand, not during background polling). |
-| `isFriend(UUID uuid)` | `uuid`: target player UUID | `boolean` | Synchronous (local cache) | Fast local check against accepted friends with zero network cost. |
-| `sendFriendRequest(String usernameOrUuid)` | `usernameOrUuid`: Minecraft username or UUID string | `CompletableFuture<Void>` | Async (off main thread) | Auto-accepts if target already sent a pending request. Surfaces `already_pending`, `already_friends`, `declined`, `user_not_found`, `privacy_blocked`, `inbox_full`, or `rate_limited` on failure. |
-| `respondToRequest(UUID uuid, boolean accept)` | `uuid`: peer UUID; `accept`: response flag | `CompletableFuture<Void>` | Async (off main thread) | `true` accepts an incoming request. `false` declines incoming (marks `declined`, blocking re-request) or cancels outgoing (deletes row). |
-| `removeFriend(UUID uuid)` | `uuid`: friend UUID | `CompletableFuture<Void>` | Async (off main thread) | Removes an existing friendship. |
-| `refreshFriendsAsync()` | None | `CompletableFuture<Void>` | Async (off main thread) | Triggers an explicit refresh of friends state from the backend. |
-| `getFriendProof(UUID friendUuid)` | `friendUuid`: accepted friend UUID | `CompletableFuture<UfProof>` | Async (off main thread) | Returns a cached or freshly signed Ed25519 JWT proof (10-minute / 600s TTL). |
-| `sendMessage(UUID to, String modId, String title, String body, Duration ttl)` | `to`: friend UUID; `modId`: 1–64 chars; `title`: <= 64 chars; `body`: <= 24,576 UTF-8 bytes; `ttl`: positive `Duration` (max 30 min / 1800s) | `CompletableFuture<Void>` | Async (off main thread) | Sends a friend-only message scoped to `modId`. Deleted once delivered; expired rows purged every 5 minutes. |
-| `onMessage(String modId, Consumer<UfMessage> handler)` | `modId`: 1–64 chars; `handler`: callback | `AutoCloseable` | Callback runs on client main thread | Safe to call before login. Receives only messages matching `modId`. Call `.close()` to unsubscribe. Enables message polling while at least one listener is registered. |
-| `addStateListener(Runnable listener)` | `listener`: callback | `AutoCloseable` | Callback runs on client main thread | Fires on auth state or friend-list updates. Call `.close()` to unsubscribe. |
+## Models
 
----
+### `UfAuthState` (enum)
+`SIGNED_OUT`, `SIGNING_IN`, `SIGNED_IN`, `ERROR`
 
-## `UfAuthState` (enum)
-
-Represents the current authentication lifecycle state.
-
-| Constant | Description |
+### `UfFriend`
+| Method | Return |
 | --- | --- |
-| `SIGNED_OUT` | No active session. |
-| `SIGNING_IN` | Authentication handshake is currently in progress. |
-| `SIGNED_IN` | Authenticated session is active in memory (with automatic refresh). |
-| `ERROR` | Last authentication attempt failed; inspect `UniversalFriends.getLastError()`. |
+| `getUuid()` | `UUID` |
+| `getName()` | `String` |
 
----
-
-## `UfFriend`
-
-Represents a cached accepted friend.
-
-| Method | Return Type | Notes |
+### `UfPendingRequest`
+| Method | Return | Notes |
 | --- | --- | --- |
-| `getUuid()` | `UUID` | Friend's Minecraft UUID. |
-| `getName()` | `String` | Friend's Minecraft username. |
+| `getUuid()` | `UUID` | Peer UUID |
+| `getName()` | `String` | Peer username |
+| `getDirection()` | `Direction` | `INCOMING` or `OUTGOING` |
+| `getCreatedAt()` | `Instant` | Request creation time |
 
----
-
-## `UfPendingRequest`
-
-Represents a cached pending friend request (incoming or outgoing).
-
-| Method | Return Type | Notes |
+### `UfMessage`
+| Method | Return | Notes |
 | --- | --- | --- |
-| `getUuid()` | `UUID` | Other player's Minecraft UUID. |
-| `getName()` | `String` | Other player's Minecraft username. |
-| `getDirection()` | `Direction` | `INCOMING` or `OUTGOING`. |
-| `getCreatedAt()` | `Instant` | Timestamp when the pending request was created. |
+| `getId()` | `long` | Message ID |
+| `getSenderUuid()` | `UUID` | Accepted friend UUID |
+| `getModId()` | `String` | Explicit sender `modId` |
+| `getTitle()` | `String` | <= 64 chars |
+| `getBody()` | `String` | Plain text or JSON (<= 24,576 UTF-8 bytes) |
+| `getCreatedAt()` | `Instant` | Creation time |
+| `getExpiresAt()` | `Instant` | Expiry time (<= 30m from creation) |
 
-### `UfPendingRequest.Direction` (enum)
-
-| Constant | Description |
-| --- | --- |
-| `INCOMING` | Request sent by another player to the signed-in player. |
-| `OUTGOING` | Request sent by the signed-in player to another player. |
-
----
-
-## `UfMessage`
-
-Represents a delivered mod-scoped message received via `onMessage(...)`.
-
-| Method | Return Type | Notes |
+### `UfProof`
+| Method | Return | Notes |
 | --- | --- | --- |
-| `getId()` | `long` | Unique message identifier. |
-| `getSenderUuid()` | `UUID` | Sender's Minecraft UUID (an accepted friend). |
-| `getModId()` | `String` | Explicit `modId` set by the sending mod (1–64 chars). |
-| `getTitle()` | `String` | Short message label (<= 64 chars). |
-| `getBody()` | `String` | Payload string (plain text or JSON, <= 24,576 UTF-8 bytes). |
-| `getCreatedAt()` | `Instant` | Timestamp when the message was created. |
-| `getExpiresAt()` | `Instant` | Timestamp when the message expires (at most 30 minutes after creation). |
-
----
-
-## `UfProof`
-
-Represents a signed Ed25519 (`EdDSA`) friendship proof JWT.
-
-| Method | Return Type | Notes |
-| --- | --- | --- |
-| `getToken()` | `String` | Compact JWT string verified offline against `https://uf.prei.my.to/api/well-known/jwks.json`. |
-| `getFriendUuid()` | `UUID` | UUID of the friend attested by this proof (`friend` claim). |
-| `getExpiresAt()` | `Instant` | Expiration timestamp matching the JWT `exp` claim (10-minute / 600s TTL). |
+| `getToken()` | `String` | Compact Ed25519 JWT |
+| `getFriendUuid()` | `UUID` | Verified friend UUID |
+| `getExpiresAt()` | `Instant` | Expiration time (10m TTL) |
