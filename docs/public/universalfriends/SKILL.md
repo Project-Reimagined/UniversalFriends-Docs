@@ -1,0 +1,219 @@
+---
+name: universalfriends
+description: Integrate the UniversalFriends (UF) Minecraft mod API into a Fabric or NeoForge mod. Use when a mod needs a friends list, friend checks, messages between friends' clients, or signed friendship proofs for a server.
+---
+
+# Integrating UniversalFriends
+
+UniversalFriends is a client-side mod for Minecraft 26.3 (Java 25), Fabric and NeoForge. Mod ID `universalfriends`, API package `to.my.prei.uf.api`, entry point `UniversalFriends` (all static). Forge is not supported. Docs: https://project-reimagined.github.io/UniversalFriends-Docs/
+
+Do not invent methods, classes or artifact coordinates. Everything public is listed here.
+
+## Before writing code
+
+Ask or check: the loader(s), the mod ID, whether UF is optional (default) or required, and where the UF jar or coordinates come from.
+
+## Dependency
+
+No Maven or Modrinth coordinates are published yet. Keep the placeholders and tell the user, or use a jar they provide with `compileOnly files("libs/<uf-jar-name>.jar")`. Minecraft 26.x is unobfuscated: use `compileOnly`/`runtimeOnly`, not `modCompileOnly`.
+
+```groovy
+repositories {
+    maven { url = uri("<repository-url>") }
+}
+dependencies {
+    compileOnly "<group>:<artifact>:<version>"
+    runtimeOnly "<group>:<artifact>:<version>" // optional: load UF in the dev client
+}
+```
+
+On Fabric, UF needs Fabric API at runtime.
+
+`fabric.mod.json`: `"suggests": { "universalfriends": "*" }`
+
+`neoforge.mods.toml` (replace `yourmod`):
+
+```toml
+[[dependencies.yourmod]]
+modId = "universalfriends"
+type = "optional"
+versionRange = "[1.0.0,)"
+ordering = "NONE"
+side = "CLIENT"
+```
+
+For a required dependency use `depends` / `type = "required"`.
+
+## Class guarding
+
+UF is client-only and may be absent. Put all `to.my.prei.uf` imports in one client-only class (`UfBridge`). No UF types in the fields or method signatures of other classes. Call the bridge only behind a loaded check:
+
+```java
+// Fabric: in the client entrypoint (ClientModInitializer)
+if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("universalfriends")) {
+    UfBridge.init();
+}
+
+// NeoForge: in a @Mod(value = "yourmod", dist = Dist.CLIENT) constructor
+if (net.neoforged.fml.ModList.get().isLoaded("universalfriends")) {
+    UfBridge.init();
+}
+```
+
+Every later call into `UfBridge` (from keybinds, screens, events) needs the same guard. Load order does not matter for `onMessage` and `addStateListener`.
+
+## Threading
+
+- `onMessage` handlers and state listeners run on the client main thread.
+- Future callbacks do NOT reliably run there (usually a UF worker thread). Wrap game access in `Minecraft.getInstance().execute(...)`.
+- Never `join()`/`get()` on the main thread, and don't block inside a callback.
+
+## Public API
+
+State and cache, no network, safe any time (defaults in brackets before UF initialises):
+
+| Method | Returns |
+| --- | --- |
+| `isInitialized()` | `boolean` |
+| `getAuthState()` | `UfAuthState`: `SIGNED_OUT`, `SIGNING_IN`, `SIGNED_IN`, `ERROR` [`SIGNED_OUT`] |
+| `getLastError()` | `String`, nullable |
+| `getAnnouncement()` | `String`, nullable; server notice |
+| `isDevMode()` | `boolean` |
+| `getSelfUuid()` | `UUID`, nullable |
+| `getSelfName()` | `String`, nullable |
+| `getFriends()` | `List<UfFriend>`, unmodifiable [empty] |
+| `isFriend(UUID)` | `boolean` [`false`] |
+| `getPendingRequests()` | `List<UfPendingRequest>` [empty]; only filled after a refresh or friend action |
+| `getNotices()` | `List<to.my.prei.uf.core.UfCore.FriendNotice>` [empty] |
+
+Actions, each returns a `CompletableFuture` that fails rather than throwing:
+
+| Method | Returns | Errors and notes |
+| --- | --- | --- |
+| `sendFriendRequest(String usernameOrUuidOrInviteCode)` | `CompletableFuture<Void>` | Message starts with `already_pending`, `already_friends`, `declined`, `user_not_found`, `privacy_blocked`, `inbox_full`, `rate_limited`, `invalid_code` or `own_code`; also fails for invalid names and yourself. 20 per hour; codes 10 per hour. |
+| `respondToRequest(UUID, boolean accept)` | `CompletableFuture<Void>` | `false` declines incoming or cancels outgoing. Fails if no such pending request. |
+| `removeFriend(UUID)` | `CompletableFuture<Void>` | |
+| `getFriendProof(UUID)` | `CompletableFuture<UfProof>` | 10 minute token, cached. Fails for non-friends; 60 per minute. |
+| `sendMessage(UUID to, String modId, String title, String body, Duration ttl)` | `CompletableFuture<Void>` | See messaging rules. |
+| `refreshFriendsAsync()` | `CompletableFuture<Void>` | Reloads friends, pending and notices. |
+| `pollNowAsync()` | `CompletableFuture<Void>` | One poll now. |
+| `signInAsync()` | `CompletableFuture<Void>` | UF signs in at startup already; only for a player-pressed retry. |
+
+Any action can also fail with: not initialised, not signed in, network error, `Under maintenance, will reconnect automatically`, or `Please update UniversalFriends (server needs X)`. The exception is usually `UfApiException` (`getMessage()`, `getStatusCode()`, `isUnauthorized()`), possibly wrapped in `CompletionException`; bad or null arguments fail the future with `IllegalArgumentException` or `NullPointerException`.
+
+Listeners and other:
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `onMessage(String modId, Consumer<UfMessage>)` | `AutoCloseable` | Throws `IllegalArgumentException` if `modId` is not 1-64 characters. |
+| `addStateListener(Runnable)` | `AutoCloseable` | Fires on auth changes and after every friends refresh (about every 10 s), even if unchanged. Not called on registration. |
+| `hideNotice(UUID, String status)` | `void` | Only from your own notice UI. |
+| `signOut()` | `void` | Signs out every mod. Do not call. |
+| `attachCore`, `detachCore` | | Internal. Do not call. |
+
+`AutoCloseable.close()` declares `throws Exception`.
+
+Types:
+
+- `UfFriend`: `getUuid()`, `getName()`
+- `UfPendingRequest`: `getUuid()`, `getName()`, `getDirection()` (`UfPendingRequest.Direction.INCOMING`/`OUTGOING`), `getCreatedAt()` (`Instant`, nullable)
+- `UfMessage`: `getId()` (`long`), `getSenderUuid()`, `getModId()`, `getTitle()`, `getBody()`, `getCreatedAt()`, `getExpiresAt()`
+- `UfProof`: `getToken()`, `getFriendUuid()`, `getExpiresAt()`, `isValidAt(Instant, Duration)`
+- `UfCore.FriendNotice`: fields `uuid`, `name`, `status` (`"removed"`/`"declined"`)
+
+Invite code creation, privacy settings and login keys are not in the API; players use the Friends screen (`O`).
+
+## Messaging rules
+
+Friends only. `title` up to 64 characters, `body` up to 24,576 UTF-8 bytes, `ttl` positive and at most 72 h (longer is shortened). At most 50 undelivered messages per sender per recipient across all mods (`Too many undelivered messages to this friend`). Delivered by polling (10 s default) only while a listener is registered, then deleted; no redelivery. Success means stored, not read.
+
+## Do
+
+- Use your own mod ID as `modId`.
+- Handle every future's failure and show the player something readable.
+- Version message bodies and validate them as untrusted input.
+- Degrade cleanly when UF is absent or signed out.
+
+## Don't
+
+- Don't add, accept, decline or remove friends without an explicit player action.
+- Don't send messages every tick or on a tight loop.
+- Don't call `refreshFriendsAsync()` or `pollNowAsync()` from a state listener (endless loop).
+- Don't put secrets or personal data in messages; they are not end-to-end encrypted.
+- Don't log or hard-code login keys or proof tokens.
+- Don't build your own polling; use the listeners.
+- Don't call UF's backend directly.
+
+## Complete example
+
+`UfBridge.java`, client only:
+
+```java
+package com.example.yourmod.client;
+
+import net.minecraft.client.Minecraft;
+import to.my.prei.uf.api.UfAuthState;
+import to.my.prei.uf.api.UfFriend;
+import to.my.prei.uf.api.UfMessage;
+import to.my.prei.uf.api.UniversalFriends;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+
+public final class UfBridge {
+    private static final String MOD_ID = "yourmod";
+
+    /** Call once from the client entrypoint, after checking that UF is loaded. */
+    public static void init() {
+        UniversalFriends.onMessage(MOD_ID, UfBridge::receive);
+        UniversalFriends.addStateListener(UfBridge::stateChanged);
+    }
+
+    public static List<UfFriend> friends() {
+        return UniversalFriends.getFriends();
+    }
+
+    /** Call when the player presses your "wave" button. */
+    public static void wave(UUID friend) {
+        if (UniversalFriends.getAuthState() != UfAuthState.SIGNED_IN || !UniversalFriends.isFriend(friend)) {
+            return;
+        }
+        String body = "{\"v\":1}";
+        if (body.getBytes(StandardCharsets.UTF_8).length > 24_576) {
+            return;
+        }
+        UniversalFriends.sendMessage(friend, MOD_ID, "wave", body, Duration.ofHours(1))
+                .whenComplete((ignored, error) -> Minecraft.getInstance().execute(() ->
+                        System.out.println(error == null ? "Wave sent" : "Wave failed: " + errorText(error))));
+    }
+
+    private static void receive(UfMessage message) {
+        if ("wave".equals(message.getTitle())) {
+            System.out.println("Wave from " + message.getSenderUuid());
+        }
+    }
+
+    private static void stateChanged() {
+        // Runs often: only update cheap UI state here.
+    }
+
+    private static String errorText(Throwable error) {
+        Throwable cause = error instanceof CompletionException && error.getCause() != null
+                ? error.getCause() : error;
+        return String.valueOf(cause.getMessage());
+    }
+}
+```
+
+## Friendship proofs on a server
+
+Send `proof.getToken()` to the server. It is a JWT with header `alg=EdDSA`, `typ=JWT`, `kid`, and claims `iss` (`https://universalfriends.invalid`), `sub` (requesting player), `friend`, `iat`, `exp` (10 minutes). Public keys: https://project-reimagined.github.io/UniversalFriends-Docs/jwks.json
+
+The server must verify the Ed25519 signature, `iss`, `exp`, `friend`, and that `sub` equals the UUID the server itself authenticated. Proofs stay valid until `exp` even if the friendship ends.
+
+## Testing from an IDE
+
+No Minecraft login in the IDE is needed. In a normal signed-in game press `O`, type `DEV-MODE` in the add-friend box and press Add 7 times, open Dev Mode and create a login key. The developer then sets `UF_USERNAME` (the account the key belongs to) and `UF_KEY` in the run configuration. Ask the developer to do this; never ask them to paste the key into chat or commit it.

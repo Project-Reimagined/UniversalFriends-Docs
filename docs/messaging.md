@@ -1,54 +1,56 @@
+---
+order: 5
+---
+
 # Messaging
 
-Friends-only, ephemeral, `modId`-scoped delivery. Pass `modId` explicitly (no auto-detection).
+Short-lived messages between accepted friends, routed by mod ID.
 
-## Limits & Rules
-
-| Field | Rule |
-| --- | --- |
-| `modId` | 1–64 chars (explicit; listeners only receive matching `modId`) |
-| `title` | <= 64 chars (e.g., `joinRequest`, `systemSpecs`) |
-| `body` | <= 24 KB (**24,576 UTF-8 bytes**), plain text or JSON |
-| `ttl` | Positive `Duration`, capped at **30 min (1800s)** |
-| Recipients | `accepted` friends only |
-| Cleanup | Deleted on delivery; expired rows purged by `pg_cron` every 5 min |
-
-## Polling & Lifecycle
-
-- Polls PostgREST every **10s** default (`app_config.poll_interval_seconds`).
-- **Listener-gated:** polls messages only when >= 1 `onMessage` listener is active.
-- Safe to register `onMessage` before sign-in.
-- Handler runs on the MC client main thread. Call `.close()` to unsubscribe.
-
-## Send & Listen
+## Send and receive
 
 ```java
-import java.time.Duration;
-import java.util.UUID;
-import to.my.prei.uf.api.UfMessage;
-import to.my.prei.uf.api.UniversalFriends;
+private static final String MOD_ID = "yourmod";
 
-private static final String MOD_ID = "your_mod_id";
-
-AutoCloseable sub = UniversalFriends.onMessage(MOD_ID, (UfMessage msg) -> {
+AutoCloseable subscription = UniversalFriends.onMessage(MOD_ID, msg -> {
     if ("joinRequest".equals(msg.getTitle())) {
         System.out.println(msg.getSenderUuid() + " -> " + msg.getBody());
     }
 });
 
-if (UniversalFriends.isFriend(targetUuid)) {
-    UniversalFriends.sendMessage(
-        targetUuid,
-        MOD_ID,
-        "joinRequest",
-        "{\"v\":1,\"world\":\"lobby\"}",
-        Duration.ofMinutes(10)
-    );
-}
+UniversalFriends.sendMessage(friendUuid, MOD_ID, "joinRequest",
+        "{\"v\":1,\"world\":\"lobby\"}", Duration.ofHours(24))
+    .whenComplete((ignored, error) -> {
+        if (error != null) System.out.println("Not sent: " + error.getMessage());
+    });
 ```
 
-## Best Practices
+## Limits
 
-- Measure `body` in UTF-8 bytes (`body.getBytes(StandardCharsets.UTF_8).length`), not `String.length()`.
-- Send versioned JSON (e.g., `"v": 1`) and use `title` as a routing key; ignore unknown titles.
-- Treat incoming bodies as untrusted input and do not rely on messaging for permanent storage.
+| Field | Rule |
+| --- | --- |
+| `modId` | 1 to 64 characters. Use your own mod ID. |
+| `title` | Up to 64 characters |
+| `body` | Up to 24,576 bytes of UTF-8 |
+| `ttl` | Positive; longer than 72 hours is shortened to just under 72 hours |
+| Recipients | Accepted friends only |
+| Undelivered | 50 per sender per recipient, across all mods |
+
+At the cap, sending fails with a message containing `Too many undelivered messages to this friend`. It clears as the friend receives messages or they expire.
+
+## Delivery
+
+- Your listener only receives messages sent with the same `modId`.
+- UF polls every 10 seconds by default, and only for mod IDs that have a listener.
+- A message waits until the friend is online with a listener, or until it expires.
+- Once fetched it is handed to listeners and deleted from the server. It is not redelivered if your handler throws, so don't treat messages as storage.
+- The completed send future means the server stored the message, not that the friend read it.
+- Handlers run on the client main thread.
+- Unsubscribe with `subscription.close()` (it declares `throws Exception`).
+
+## Good practice
+
+- Check size in bytes: `body.getBytes(StandardCharsets.UTF_8).length`.
+- Version your payloads (`"v":1`), use `title` to route, ignore titles you don't know.
+- Treat every body as untrusted input. Any mod on the sender's client can send with your `modId`.
+- Messages are not end-to-end encrypted. Don't send secrets (see [Privacy](./privacy.md)).
+- Don't send on a timer or every tick; combine updates.

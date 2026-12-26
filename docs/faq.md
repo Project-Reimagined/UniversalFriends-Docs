@@ -1,11 +1,38 @@
+---
+order: 10
+---
+
 # FAQ
 
-- **Need my own backend?** No. Managed Supabase runs auth, friends, messaging, and proof signing. You only need a server if you verify `UfProof` tokens externally.
-- **Safe on dedicated servers?** Yes. UF is client-only. Guard calls with `isModLoaded("universalfriends")` and isolate `to.my.prei.uf.api` in a client-only class.
-- **Why isn't `modId` auto-detected?** The core/API has zero MC/loader dependencies; passing `modId` explicitly keeps routing reliable.
-- **Offline or dev mode?** Auth uses `authlib` `joinServer` -> `uf-auth` (in-memory session, auto-refresh; works sandboxed and unsandboxed). Without a valid MC session, players stay `SIGNED_OUT` or enter `ERROR` (see `getLastError()`).
-- **How does polling / remote config work?** Default 10s PostgREST poll (`app_config.poll_interval_seconds`). Polls `accepted` friends only; pending requests fetch on demand. Messages poll only while >= 1 `onMessage` listener is registered.
-- **How do players open the UI?** `O` key or the centered `UF` button on Title/Pause screens (`FriendsScreen`).
-- **Tokens saved on disk?** No — in-memory only with automatic refresh.
-- **Call `onMessage` before login?** Yes. Callbacks start firing once `SIGNED_IN`.
-- **Undelivered message lifetime?** TTL is max 30 min (1800s). Deleted on delivery; expired rows purged by `pg_cron` every 5 min.
+**Do I need my own backend?**
+No. You only need a server if you want to verify [friendship proofs](./proofs.md) there.
+
+**Is UF safe on dedicated servers?**
+UF only does anything on the client. Keep your own UF calls in client-only classes.
+
+**Which versions are supported?**
+Minecraft 26.3 on Fabric and NeoForge. Forge support is planned but not available.
+
+**Where do I download it or find the Maven coordinates?**
+Nothing is published yet.
+
+**Why do I have to pass `modId` myself?**
+UF does not detect the calling mod. The ID routes messages to the right listener.
+
+**How does sign-in work?**
+UF gets a one-time challenge from a database function, proves your session to Mojang the same way joining a server does, and a backend function confirms it with Mojang. UF never receives your password, and your Minecraft access token is not sent to the UF backend.
+
+**Why am I `SIGNED_OUT` or `ERROR` in my IDE?**
+Without a real Minecraft session you need a [login key](./developer-setup.md). `getLastError()` says what went wrong.
+
+**Are session tokens saved to disk?**
+No.
+
+**How do players open the UI?**
+The `O` key, or the `UF` button on the title and pause screens.
+
+**Can any mod use the API?**
+Yes. Every mod installed on the client can read the friends list and act through UF without asking the player. See [Privacy](./privacy.md).
+
+**What is the license?**
+All Rights Reserved. Author: Fynn.

@@ -7,6 +7,7 @@ export default defineConfig(
       title: 'UniversalFriends',
       description: 'Documentation for UniversalFriends',
       base: '/UniversalFriends-Docs/',
+      srcExclude: ['public/**'],
       themeConfig: {
         search: {
           provider: 'local'
@@ -16,7 +17,9 @@ export default defineConfig(
     {
       documentRootPath: '/docs',
       useTitleFromFileHeading: true,
-      useFolderTitleFromIndexFile: true
+      useFolderTitleFromIndexFile: true,
+      sortMenusByFrontmatterOrder: true,
+      excludeByGlobPattern: ['public/']
     }
   )
 )

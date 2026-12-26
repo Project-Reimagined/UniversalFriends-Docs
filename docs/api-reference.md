@@ -1,64 +1,90 @@
+---
+order: 7
+---
+
 # API Reference
 
-Package: **`to.my.prei.uf.api`** (pure Java, zero MC/loader deps).
+Package `to.my.prei.uf.api`. `UniversalFriends` is a static facade and every method is safe to call before UF initialises.
 
-- Network methods run off the main thread and return `CompletableFuture`.
-- Listeners (`onMessage`, `addStateListener`) run on the **MC client main thread**.
+## Threading
+
+| What | Runs on |
+| --- | --- |
+| `onMessage` handlers, `addStateListener` listeners | Client main thread |
+| Callbacks on returned futures | **Not** guaranteed: usually a UF worker thread, or your own thread if the future was already complete |
+
+In a future callback, use `Minecraft.getInstance().execute(...)` before touching the game, and don't block it. Never call `join()` or `get()` on the main thread.
 
 ## `UniversalFriends`
 
-| Method | Return | Thread | Notes |
-| --- | --- | --- | --- |
-| `getAuthState()` | `UfAuthState` | Local | `SIGNED_OUT`, `SIGNING_IN`, `SIGNED_IN`, or `ERROR`. |
-| `getSelfUuid()` | `UUID` | Local | Signed-in UUID, or `null`. |
-| `getSelfName()` | `String` | Local | Signed-in username, or `null`. |
-| `getLastError()` | `String` | Local | Last auth error, or `null`. |
-| `signInAsync()` | `CompletableFuture<Void>` | Async | Starts MC-backed `authlib` -> `uf-auth` login. |
-| `getFriends()` | `List<UfFriend>` | Local | Cached accepted friends. |
-| `getPendingRequests()` | `List<UfPendingRequest>` | Local | Cached pending requests (fetched on demand). |
-| `isFriend(UUID uuid)` | `boolean` | Local | Cache lookup; zero network cost. |
-| `sendFriendRequest(String usernameOrUuid)` | `CompletableFuture<Void>` | Async | Auto-accepts mutual pending; surfaces error codes on failure. |
-| `respondToRequest(UUID uuid, boolean accept)` | `CompletableFuture<Void>` | Async | `true`: accept. `false`: decline incoming (`declined`) or cancel outgoing (delete). |
-| `removeFriend(UUID uuid)` | `CompletableFuture<Void>` | Async | Removes accepted friend. |
-| `refreshFriendsAsync()` | `CompletableFuture<Void>` | Async | Manual backend refresh. |
-| `getFriendProof(UUID friendUuid)` | `CompletableFuture<UfProof>` | Async | Cached or fresh Ed25519 JWT (10m TTL). |
-| `sendMessage(UUID to, String modId, String title, String body, Duration ttl)` | `CompletableFuture<Void>` | Async | Friends-only; `modId` 1–64 chars, `title` <= 64, `body` <= 24,576 UTF-8 bytes, `ttl` <= 30m. |
-| `onMessage(String modId, Consumer<UfMessage> handler)` | `AutoCloseable` | Client main | Safe before login; scoped to `modId`; `.close()` unsubscribes. |
-| `addStateListener(Runnable listener)` | `AutoCloseable` | Client main | Fires on auth/friend-list updates; `.close()` unsubscribes. |
+### State and cached data (no network)
 
-## Models
+| Method | Returns | Before UF initialises |
+| --- | --- | --- |
+| `isInitialized()` | `boolean` | `false` |
+| `getAuthState()` | `UfAuthState` | `SIGNED_OUT` |
+| `getLastError()` | `String` or `null` | `null` |
+| `getAnnouncement()` | `String` or `null`: a notice from the UF server | `null` |
+| `isDevMode()` | `boolean` | `false` |
+| `getSelfUuid()` | `UUID` or `null` | `null` |
+| `getSelfName()` | `String` or `null` | `null` |
+| `getFriends()` | `List<UfFriend>`, unmodifiable | empty |
+| `isFriend(UUID uuid)` | `boolean` | `false` |
+| `getPendingRequests()` | `List<UfPendingRequest>`, unmodifiable | empty |
+| `getNotices()` | `List<UfCore.FriendNotice>` | empty |
 
-### `UfAuthState` (enum)
+### Actions
+
+All return a `CompletableFuture`. Before UF initialises it fails with `UfApiException`.
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `sendFriendRequest(String usernameOrUuid)` | `CompletableFuture<Void>` | Also takes an invite code. [Error codes](./friends.md#errors-from-sendfriendrequest). |
+| `respondToRequest(UUID uuid, boolean accept)` | `CompletableFuture<Void>` | `false` declines incoming or cancels outgoing. Fails if there is no such request. |
+| `removeFriend(UUID uuid)` | `CompletableFuture<Void>` | |
+| `getFriendProof(UUID friendUuid)` | `CompletableFuture<UfProof>` | See [Proofs](./proofs.md). |
+| `sendMessage(UUID to, String modId, String title, String body, Duration ttl)` | `CompletableFuture<Void>` | See [Messaging](./messaging.md). Invalid arguments fail the future. |
+| `refreshFriendsAsync()` | `CompletableFuture<Void>` | Reloads friends, pending requests and notices. |
+| `pollNowAsync()` | `CompletableFuture<Void>` | Runs one poll now. |
+| `signInAsync()` | `CompletableFuture<Void>` | UF already signs in at startup. |
+
+### Listeners and other
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `onMessage(String modId, Consumer<UfMessage> handler)` | `AutoCloseable` | Throws `IllegalArgumentException` for a bad `modId`. |
+| `addStateListener(Runnable listener)` | `AutoCloseable` | Fires on auth and friend list updates, not on registration. |
+| `hideNotice(UUID uuid, String status)` | `void` | Hides a notice on this computer. |
+| `signOut()` | `void` | Signs out **every** mod using UF. Leave this to UF. |
+
+`attachCore` and `detachCore` are used by UF itself. Don't call them.
+
+## Types
+
+### `UfAuthState`
+
 `SIGNED_OUT`, `SIGNING_IN`, `SIGNED_IN`, `ERROR`
 
 ### `UfFriend`
-| Method | Return |
-| --- | --- |
-| `getUuid()` | `UUID` |
-| `getName()` | `String` |
+
+`UUID getUuid()`, `String getName()`
 
 ### `UfPendingRequest`
-| Method | Return | Notes |
-| --- | --- | --- |
-| `getUuid()` | `UUID` | Peer UUID |
-| `getName()` | `String` | Peer username |
-| `getDirection()` | `Direction` | `INCOMING` or `OUTGOING` |
-| `getCreatedAt()` | `Instant` | Request creation time |
+
+`UUID getUuid()`, `String getName()`, `Direction getDirection()` (`UfPendingRequest.Direction.INCOMING` or `OUTGOING`), `Instant getCreatedAt()` (may be `null`)
 
 ### `UfMessage`
-| Method | Return | Notes |
-| --- | --- | --- |
-| `getId()` | `long` | Message ID |
-| `getSenderUuid()` | `UUID` | Accepted friend UUID |
-| `getModId()` | `String` | Explicit sender `modId` |
-| `getTitle()` | `String` | <= 64 chars |
-| `getBody()` | `String` | Plain text or JSON (<= 24,576 UTF-8 bytes) |
-| `getCreatedAt()` | `Instant` | Creation time |
-| `getExpiresAt()` | `Instant` | Expiry time (<= 30m from creation) |
+
+`long getId()`, `UUID getSenderUuid()`, `String getModId()`, `String getTitle()`, `String getBody()`, `Instant getCreatedAt()`, `Instant getExpiresAt()`
 
 ### `UfProof`
-| Method | Return | Notes |
-| --- | --- | --- |
-| `getToken()` | `String` | Compact Ed25519 JWT |
-| `getFriendUuid()` | `UUID` | Verified friend UUID |
-| `getExpiresAt()` | `Instant` | Expiration time (10m TTL) |
+
+`String getToken()`, `UUID getFriendUuid()`, `Instant getExpiresAt()`, `boolean isValidAt(Instant now, Duration refreshBuffer)`
+
+### `UfCore.FriendNotice`
+
+From `to.my.prei.uf.core.UfCore`. Public fields `UUID uuid`, `String name`, `String status` (`"removed"` or `"declined"`).
+
+### `UfApiException`
+
+A `RuntimeException`. `getMessage()`, `int getStatusCode()` (HTTP status, or a matching code; `-1` if none), `boolean isUnauthorized()`. A future may wrap it in `CompletionException`.
