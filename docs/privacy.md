@@ -54,4 +54,6 @@ In `config/universalfriends/`: the friends sync setting, the dev mode flag and t
 
 Set friend requests to Mutuals only or Off, turn off Minecraft friends sync, decline requests, remove friends, delete login keys, revoke invite codes, or remove the mod.
 
-There is currently no in-game way to delete your account and its data, and no contact for deletion requests has been published yet.
+You can delete your account in the Friends screen under Settings, then Delete Account. This removes your profile, account record, friendships and requests, messages, invite codes and login keys, and cannot be undone. Temporary rate-limit entries expire on their own, and friendship proofs already issued stay valid until they expire (10 minutes).
+
+Afterwards UF stays signed out, including after a restart, until you press Sign In yourself. Until then other mods cannot sign you in: `signInAsync()` fails. Signing in again creates a new, empty account.
