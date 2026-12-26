@@ -11,7 +11,7 @@ No. You only need a server if you want to verify [friendship proofs](./proofs.md
 UF only does anything on the client. Keep your own UF calls in client-only classes.
 
 **Which versions are supported?**
-Minecraft 26.3 on Fabric and NeoForge. Forge support is planned but not available.
+Minecraft 26.3 on Fabric, NeoForge and Forge.
 
 **Where do I download it or find the Maven coordinates?**
 Nothing is published yet.

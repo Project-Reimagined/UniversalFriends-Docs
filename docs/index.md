@@ -9,11 +9,10 @@ UniversalFriends (UF) is a client-side Minecraft mod that gives other mods a sha
 | | |
 | --- | --- |
 | Minecraft | 26.3 (Java 25) |
-| Loaders | Fabric, NeoForge |
+| Loaders | Fabric, NeoForge, Forge |
 | Mod ID | `universalfriends` |
 | API package | `to.my.prei.uf.api` |
 
-Forge support is planned but not available.
 
 ## What your mod gets
 

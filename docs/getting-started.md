@@ -82,6 +82,25 @@ public final class YourModClient {
 }
 ```
 
+Forge:
+
+```java
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+
+@Mod("yourmod")
+public final class YourModForge {
+    public YourModForge() {
+        if (FMLEnvironment.dist.isClient() && ModList.isLoaded("universalfriends")) {
+            UfBridge.init();
+        }
+    }
+}
+```
+
+In Forge's `META-INF/mods.toml`, dependencies use `mandatory = true` or `false` instead of `type`.
+
 ## 4. Write the bridge
 
 ```java

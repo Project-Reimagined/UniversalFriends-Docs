@@ -1,11 +1,11 @@
 ---
 name: universalfriends
-description: Integrate the UniversalFriends (UF) Minecraft mod API into a Fabric or NeoForge mod. Use when a mod needs a friends list, friend checks, messages between friends' clients, or signed friendship proofs for a server.
+description: Integrate the UniversalFriends (UF) Minecraft mod API into a Fabric, NeoForge or Forge mod. Use when a mod needs a friends list, friend checks, messages between friends' clients, or signed friendship proofs for a server.
 ---
 
 # Integrating UniversalFriends
 
-UniversalFriends is a client-side mod for Minecraft 26.3 (Java 25), Fabric and NeoForge. Mod ID `universalfriends`, API package `to.my.prei.uf.api`, entry point `UniversalFriends` (all static). Forge is not supported. Docs: https://project-reimagined.github.io/UniversalFriends-Docs/
+UniversalFriends is a client-side mod for Minecraft 26.3 (Java 25), Fabric, NeoForge and Forge. Mod ID `universalfriends`, API package `to.my.prei.uf.api`, entry point `UniversalFriends` (all static). Docs: https://project-reimagined.github.io/UniversalFriends-Docs/
 
 Do not invent methods, classes or artifact coordinates. Everything public is listed here.
 
@@ -56,6 +56,12 @@ if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("universalfri
 
 // NeoForge: in a @Mod(value = "yourmod", dist = Dist.CLIENT) constructor
 if (net.neoforged.fml.ModList.get().isLoaded("universalfriends")) {
+    UfBridge.init();
+}
+
+// Forge: in the @Mod constructor. isLoaded is static; dependencies in mods.toml use mandatory=, not type=
+if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient()
+        && net.minecraftforge.fml.ModList.isLoaded("universalfriends")) {
     UfBridge.init();
 }
 ```
