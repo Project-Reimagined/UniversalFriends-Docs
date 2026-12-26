@@ -89,7 +89,7 @@ State and cache, no network, safe any time (defaults in brackets before UF initi
 | `getSelfName()` | `String`, nullable |
 | `getFriends()` | `List<UfFriend>`, unmodifiable [empty] |
 | `isFriend(UUID)` | `boolean` [`false`] |
-| `getPendingRequests()` | `List<UfPendingRequest>` [empty]; only filled after a refresh or friend action |
+| `getPendingRequests()` | `List<UfPendingRequest>` [empty]; loaded at sign-in; see Freshness |
 | `getNotices()` | `List<to.my.prei.uf.core.UfCore.FriendNotice>` [empty] |
 
 Actions, each returns a `CompletableFuture` that fails rather than throwing:
@@ -101,8 +101,9 @@ Actions, each returns a `CompletableFuture` that fails rather than throwing:
 | `removeFriend(UUID)` | `CompletableFuture<Void>` | |
 | `getFriendProof(UUID)` | `CompletableFuture<UfProof>` | 10 minute token, cached. Fails for non-friends; 60 per minute. |
 | `sendMessage(UUID to, String modId, String title, String body, Duration ttl)` | `CompletableFuture<Void>` | See messaging rules. |
+| `getFriendsLive()` | `CompletableFuture<List<UfFriend>>` | Real server fetch, at most once per 30 s across all mods; otherwise the cached list. |
 | `refreshFriendsAsync()` | `CompletableFuture<Void>` | Reloads friends, pending and notices. |
-| `pollNowAsync()` | `CompletableFuture<Void>` | One poll now. |
+| `pollNowAsync()` | `CompletableFuture<Void>` | Fetches waiting messages now; friends if stale or the Friends screen is open. |
 | `signInAsync()` | `CompletableFuture<Void>` | UF signs in at startup already; only for a player-pressed retry. |
 
 Any action can also fail with: not initialised, not signed in, network error, `Under maintenance, will reconnect automatically`, or `Please update UniversalFriends (server needs X)`. The exception is usually `UfApiException` (`getMessage()`, `getStatusCode()`, `isUnauthorized()`), possibly wrapped in `CompletionException`; bad or null arguments fail the future with `IllegalArgumentException` or `NullPointerException`.
@@ -112,7 +113,7 @@ Listeners and other:
 | Method | Returns | Notes |
 | --- | --- | --- |
 | `onMessage(String modId, Consumer<UfMessage>)` | `AutoCloseable` | Throws `IllegalArgumentException` if `modId` is not 1-64 characters. |
-| `addStateListener(Runnable)` | `AutoCloseable` | Fires on auth changes and after every friends refresh (about every 10 s), even if unchanged. Not called on registration. |
+| `addStateListener(Runnable)` | `AutoCloseable` | Fires on auth changes and when friends, requests or notices change. Does not keep UF connected. Not called on registration. |
 | `hideNotice(UUID, String status)` | `void` | Only from your own notice UI. |
 | `signOut()` | `void` | Signs out every mod. Do not call. |
 | `attachCore`, `detachCore` | | Internal. Do not call. |
@@ -131,7 +132,11 @@ Invite code creation, privacy settings and login keys are not in the API; player
 
 ## Messaging rules
 
-Friends only. `title` up to 64 characters, `body` up to 24,576 UTF-8 bytes, `ttl` positive and at most 72 h (longer is shortened). At most 50 undelivered messages per sender per recipient across all mods (`Too many undelivered messages to this friend`). Delivered by polling (10 s default) only while a listener is registered, then deleted; no redelivery. Success means stored, not read.
+Friends only. `title` up to 64 characters, `body` up to 24,576 UTF-8 bytes, `ttl` positive and at most 72 h (longer is shortened). At most 50 undelivered messages per sender per recipient across all mods (`Too many undelivered messages to this friend`). Delivered only while a listener is registered (pushed over a realtime connection, or checked every 15 s when that is unavailable), then deleted; no redelivery. Waiting messages are fetched when a listener is added. Success means stored, not read.
+
+## Freshness
+
+There is no timed polling. `getFriends()` and `isFriend()` are synchronous cache reads: loaded at sign-in, kept live while a message listener exists or the Friends screen is open, and otherwise refreshed in the background when read after 5 minutes. Use `getFriendsLive()` when it must be current.
 
 ## Do
 

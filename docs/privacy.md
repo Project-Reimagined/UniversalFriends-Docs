@@ -8,7 +8,11 @@ What the UniversalFriends code stores and sends. UF is built on Supabase (databa
 
 ## When UF connects
 
-UF signs in automatically when the game starts. While signed in it polls the server (every 10 seconds by default) for your friends, and for messages if a mod is listening. It also checks server settings every 5 minutes.
+UF signs in automatically when the game starts and loads your friends list once.
+
+While a mod is listening for messages, or the Friends screen is open, UF keeps a realtime connection (a WebSocket) to the backend. The server uses it to signal that something changed, on a private channel only you can subscribe to; UF then fetches the data as usual. If that connection is unavailable, UF checks every 15 seconds instead, and only while one of those two conditions holds.
+
+Otherwise UF makes no periodic requests: it contacts the server when you or a mod do something, or when a mod reads a friends list older than 5 minutes. Server settings (maintenance, minimum version) are checked at game start and at most once a day afterwards.
 
 ## What is sent
 

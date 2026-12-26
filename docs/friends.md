@@ -12,9 +12,18 @@ List<UfFriend> list = UniversalFriends.getFriends();
 List<UfPendingRequest> pending = UniversalFriends.getPendingRequests();
 ```
 
-- A background poll (every 10 seconds by default) updates **accepted friends** only.
-- Pending requests and notices are loaded by `refreshFriendsAsync()`, by friend actions and by opening the Friends screen. Right after sign-in the pending list can be empty until one of these happens.
-- `addStateListener` fires on sign-in changes and after each refresh, including background polls where nothing changed. Keep it cheap.
+- Friends, pending requests and notices are loaded once at sign-in. There is no timed polling.
+- While UF is connected in realtime (a mod has a message listener, or the Friends screen is open), changes are pushed and the cache stays current.
+- Otherwise the cache may be old. Reading it when it is more than 5 minutes old returns what is there and starts one background refresh.
+- `addStateListener` fires on sign-in changes and when the lists change. A state listener alone does not keep UF connected.
+
+## Reading from the server
+
+```java
+UniversalFriends.getFriendsLive().thenAccept(list -> { /* not on the main thread */ });
+```
+
+`getFriendsLive()` fetches from the server, at most once every 30 seconds across all mods. Within that window it completes with the cached `getFriends()` list, and concurrent calls share one request. Use it when the answer has to be current, not in a loop.
 
 ## Actions
 
@@ -92,4 +101,4 @@ UniversalFriends.sendFriendRequest(input).whenComplete((ignored, error) -> {
 
 ## Maintenance and old versions
 
-The server can switch on maintenance mode or require a newer UF version. While it does, `getAuthState()` returns `ERROR`, `getLastError()` says why, and actions fail with the same message. UF checks again every 5 minutes and reconnects by itself. `getFriends()` and `isFriend()` keep returning the last cached list.
+The server can switch on maintenance mode or require a newer UF version. While it does, `getAuthState()` returns `ERROR`, `getLastError()` says why, and actions fail with the same message. UF checks these settings at game start and at most once a day, the next time it is used (there is no timer while it is idle). The player's Sign In button checks again right away. `getFriends()` and `isFriend()` keep returning the last cached list.

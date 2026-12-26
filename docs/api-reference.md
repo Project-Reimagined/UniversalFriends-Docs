@@ -44,8 +44,9 @@ All return a `CompletableFuture`. Before UF initialises it fails with `UfApiExce
 | `removeFriend(UUID uuid)` | `CompletableFuture<Void>` | |
 | `getFriendProof(UUID friendUuid)` | `CompletableFuture<UfProof>` | See [Proofs](./proofs.md). |
 | `sendMessage(UUID to, String modId, String title, String body, Duration ttl)` | `CompletableFuture<Void>` | See [Messaging](./messaging.md). Invalid arguments fail the future. |
+| `getFriendsLive()` | `CompletableFuture<List<UfFriend>>` | Fetches from the server, at most once per 30 seconds across all mods; otherwise the cached list. |
 | `refreshFriendsAsync()` | `CompletableFuture<Void>` | Reloads friends, pending requests and notices. |
-| `pollNowAsync()` | `CompletableFuture<Void>` | Runs one poll now. |
+| `pollNowAsync()` | `CompletableFuture<Void>` | Fetches waiting messages now, and friends if the cache is old or the Friends screen is open. |
 | `signInAsync()` | `CompletableFuture<Void>` | UF already signs in at startup. |
 
 ### Listeners and other

@@ -40,7 +40,9 @@ At the cap, sending fails with a message containing `Too many undelivered messag
 ## Delivery
 
 - Your listener only receives messages sent with the same `modId`.
-- UF polls every 10 seconds by default, and only for mod IDs that have a listener.
+- While any mod has a listener, UF holds a realtime connection, so messages usually arrive within a second or so. If it is unavailable, UF checks every 15 seconds and keeps retrying the connection.
+- Only messages for mod IDs that have a listener are fetched. Waiting messages are fetched when a listener is added and after every reconnect.
+- Without a listener, nothing is fetched. Register when your mod needs messages, and close the subscription when it no longer does.
 - A message waits until the friend is online with a listener, or until it expires.
 - Once fetched it is handed to listeners and deleted from the server. It is not redelivered if your handler throws, so don't treat messages as storage.
 - The completed send future means the server stored the message, not that the friend read it.
