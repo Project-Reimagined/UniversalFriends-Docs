@@ -57,6 +57,8 @@ These are in the Friends screen under **Settings**; they are not part of the pub
 
 ### Minecraft friends auto-sync
 
+This needs Minecraft's built-in friends list, so it only exists on Minecraft 26.2 and newer. Older versions have no sync setting.
+
 When on, UF reads the built-in Minecraft friends list at sign-in (up to 100 entries) and sends a UF friend request to those who use UF, accepting requests they already sent. Their privacy settings still apply.
 
 ### Invite codes

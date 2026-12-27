@@ -6,25 +6,42 @@ order: 2
 
 ## 1. Add the dependency
 
-::: warning Not published yet
-There are no public Maven or Modrinth coordinates for UniversalFriends yet. `<repository-url>`, `<group>`, `<artifact>` and `<version>` below are placeholders. Until it is published, compile against a jar you have been given: `compileOnly files("libs/<uf-jar-name>.jar")`.
-:::
+UniversalFriends is served by the [Modrinth Maven](https://support.modrinth.com/en/articles/8801191-modrinth-maven). The coordinate is `maven.modrinth:zN41HbYO:<version-id>`, where `zN41HbYO` is UF's project ID.
 
-Minecraft 26.x is unobfuscated, so use plain `compileOnly` / `runtimeOnly`, not the `mod*` remapping configurations.
+Each file on Modrinth has its own version ID, shown on that version's page. Pick the one that matches **your loader and Minecraft version** (for example, `o0hItSPa` is one such ID).
 
 ```groovy
 repositories {
-    maven { url = uri("<repository-url>") }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Modrinth"
+                url = "https://api.modrinth.com/maven"
+            }
+        }
+        // forRepositories(fg.repository) // uncomment when using ForgeGradle
+        filter { includeGroup "maven.modrinth" }
+    }
 }
 dependencies {
-    compileOnly "<group>:<artifact>:<version>"
-    runtimeOnly "<group>:<artifact>:<version>" // optional: load UF in your dev client
+    // Minecraft 26.x (unobfuscated)
+    compileOnly "maven.modrinth:zN41HbYO:<version-id>"
+    runtimeOnly "maven.modrinth:zN41HbYO:<version-id>" // optional: load UF in your dev client
 }
 ```
 
-Pick the artifact for your loader. If you load UF in a Fabric dev client, Fabric API must be present too.
+On Minecraft 1.21.11 and older, the jar must be remapped to your mappings:
+
+| Build tool | Instead of `compileOnly` / `runtimeOnly` |
+| --- | --- |
+| Loom (Fabric or Architectury) | `modCompileOnly` / `modRuntimeOnly` |
+| ForgeGradle | wrap the coordinate in `fg.deobf(...)` |
+
+The Modrinth Maven has no transitive dependency information, so add what your loader needs yourself: on Fabric, UF needs Fabric API at runtime.
 
 ## 2. Declare it as optional
+
+The examples from here on are for Minecraft 26.x. The `UniversalFriends` API is the same on older versions, but loader metadata and entrypoints follow that version's own conventions.
 
 Fabric, `fabric.mod.json`:
 

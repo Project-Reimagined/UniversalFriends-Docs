@@ -11,10 +11,10 @@ No. You only need a server if you want to verify [friendship proofs](./proofs.md
 UF only does anything on the client. Keep your own UF calls in client-only classes.
 
 **Which versions are supported?**
-Minecraft 26.3 on Fabric, NeoForge and Forge.
+26.3 is the main version, and there are ports from 1.7.10 to 26.4. Which loaders and versions you can download is listed on the Modrinth Versions tab.
 
 **Where do I download it or find the Maven coordinates?**
-Nothing is published yet.
+UF is distributed on Modrinth, and its files are available through the Modrinth Maven. See [Getting Started](./getting-started.md#_1-add-the-dependency).
 
 **Why do I have to pass `modId` myself?**
 UF does not detect the calling mod. The ID routes messages to the right listener.
